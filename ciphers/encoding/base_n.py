@@ -8,6 +8,9 @@ from utils.errors import InvalidBase64Error, InvalidHexError, NotUtf8Error
 from utils.validation import require_text, validate_hex
 
 B58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+B62_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+B91_ALPHABET = ("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+                "0123456789!#$%&()*+,./:;<=>?@[]^_`{|}~\"")
 
 
 # ---------------------------------------------------------------- Base64
@@ -57,6 +60,93 @@ def a85_decode(text: str) -> bytes:
                               ignorechars=b" \t\n\r")
     except Exception:
         raise InvalidBase64Error() from None
+
+
+# ---------------------------------------------------------------- Base62
+def b62_encode(data: bytes) -> str:
+    num = int.from_bytes(data, "big") if data else 0
+    out = []
+    while num > 0:
+        num, rem = divmod(num, 62)
+        out.append(B62_ALPHABET[rem])
+    for byte in data:
+        if byte == 0:
+            out.append("0")
+        else:
+            break
+    return "".join(reversed(out))
+
+
+def b62_decode(text: str) -> bytes:
+    text = (text or "").strip()
+    if not text or any(ch not in B62_ALPHABET for ch in text):
+        raise InvalidBase64Error()
+    num = 0
+    for ch in text:
+        num = num * 62 + B62_ALPHABET.index(ch)
+    leading = 0
+    for ch in text:
+        if ch == "0":
+            leading += 1
+        else:
+            break
+    body = num.to_bytes((num.bit_length() + 7) // 8, "big") if num else b""
+    return b"\x00" * leading + body
+
+
+# ---------------------------------------------------------------- Base91 (basE91)
+def b91_encode(data: bytes) -> str:
+    b = 0
+    n = 0
+    out = []
+    for byte in data:
+        b |= byte << n
+        n += 8
+        if n > 13:
+            v = b & 8191
+            if v > 88:
+                b >>= 13
+                n -= 13
+            else:
+                v = b & 16383
+                b >>= 14
+                n -= 14
+            out.append(B91_ALPHABET[v % 91])
+            out.append(B91_ALPHABET[v // 91])
+    if n:
+        out.append(B91_ALPHABET[b % 91])
+        if n > 7 or b > 90:
+            out.append(B91_ALPHABET[b // 91])
+    return "".join(out)
+
+
+def b91_decode(text: str) -> bytes:
+    text = (text or "").strip()
+    if not text:
+        raise InvalidBase64Error()
+    v = -1
+    b = 0
+    n = 0
+    out = bytearray()
+    for ch in text:
+        try:
+            c = B91_ALPHABET.index(ch)
+        except ValueError:
+            raise InvalidBase64Error() from None
+        if v < 0:
+            v = c
+        else:
+            v += c * 91
+            b |= v << n
+            n += 13 if (v & 8191) > 88 else 14
+            while n > 7:
+                out.append(b & 255)
+                b >>= 8
+                n -= 8
+            v = -1
+    if v >= 0:                       # حرف متبقٍ غير مكتمل الزوج
+        out.append((b | (v << n)) & 255)
+    return bytes(out)
 
 
 # ---------------------------------------------------------------- Base58

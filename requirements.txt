@@ -1,3 +1,4 @@
 streamlit
 pycryptodome
 cryptography
+argon2-cffi

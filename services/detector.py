@@ -222,6 +222,18 @@ def _classify_structural(text: str):
                 out.append(("container_cbc", 0.99, {}))
             elif magic == b"CGR1":
                 out.append(("container_rsa", 0.99, {}))
+            elif magic == b"CGX1":
+                curve = "X25519" if raw[6] == 32 else "P-256"
+                out.append(("container_ecies", 0.99, {"algo": curve}))
+            elif magic == b"CGE1":
+                out.append(("container_elgamal", 0.99, {}))
+            elif magic == b"CGA2":
+                mode = {1: "CTR", 2: "ECB", 3: "CFB"}.get(raw[5], "?")
+                out.append(("container_aesmodes", 0.99, {"algo": mode}))
+            elif magic == b"CGS1":
+                out.append(("container_cast", 0.99, {}))
+            elif magic == b"CGT1":
+                out.append(("container_twofish", 0.99, {}))
             elif preview and all(ch.isprintable() or ch in "\n\r\t" for ch in preview):
                 out.append(("base64_text", 0.9, {"preview": preview[:80]}))
             else:
@@ -358,4 +370,7 @@ TOOL_MAP = {
     "container_cbc": "aescbc", "container_rsa": "rsa", "pem": "__keys__",
     "english_or_transposition": "railfence", "caesar": "caesar", "atbash": "atbash",
     "mono_substitution": "substitution", "polyalphabetic": "vigenere",
+    "container_ecies": "ecies", "container_elgamal": "elgamal",
+    "container_aesmodes": "aesmodes", "container_cast": "cast",
+    "container_twofish": "twofish",
 }

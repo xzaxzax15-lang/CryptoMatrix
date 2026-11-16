@@ -1,12 +1,15 @@
 """طبقة الخدمات — الواجهة تستدعي هذه الدوال فقط، والأخطاء موحدة دائمًا.
 توجيه جدولي: كل خوارزمية تسجل دالتي (تشفير، فك) وتستقبل معاملاتها كما هي."""
-from ciphers.classical import (adfgvx, affine, atbash_rot, bacon, caesar,
-                               multiplicative, playfair, polybius, railfence,
-                               substitution, transposition, vigenere, xor_cipher)
-from ciphers.encoding import base_n, binary, morse
+from ciphers.asymmetric import ecc_ecies, elgamal, rsa_direct
+from ciphers.classical import (adfgvx, affine, atbash_rot, bacon, bifid, caesar,
+                               enigma, hill, multiplicative, playfair, polybius,
+                               railfence, scytale, substitution, transposition,
+                               vigenere, xor_cipher)
+from ciphers.encoding import base_n, binary, morse, web_encodings
 from ciphers.legacy import (blowfish, des_cipher, rc4, salsa20_cipher,
                             triple_des)
-from ciphers.modern import aes_cbc_hmac, aes_gcm, chacha20, fernet_cipher, rsa_hybrid
+from ciphers.modern import (aes_cbc_hmac, aes_gcm, aes_modes, cast_cipher,
+                            chacha20, fernet_cipher, rsa_hybrid, twofish_cipher)
 
 # (encrypt, decrypt) على مستوى النص — كل دالة (data, **params) → نص
 TEXT_OPS = {
@@ -15,6 +18,18 @@ TEXT_OPS = {
     "chacha": (chacha20.encrypt_text, chacha20.decrypt_text),
     "fernet": (fernet_cipher.encrypt_text, fernet_cipher.decrypt_text),
     "rsa": (rsa_hybrid.encrypt_text, rsa_hybrid.decrypt_text),
+    "ecies": (lambda d, **p: ecc_ecies.encrypt_text(d, p["public_pem"]),
+              lambda d, **p: ecc_ecies.decrypt_text(d, p["private_pem"])),
+    "elgamal": (lambda d, **p: elgamal.encrypt_text(d, p["public_pem"]),
+                lambda d, **p: elgamal.decrypt_text(d, p["private_pem"])),
+    "rsadirect": (lambda d, **p: rsa_direct.encrypt_text(d, p["public_pem"]),
+                  lambda d, **p: rsa_direct.decrypt_text(d, p["private_pem"])),
+    "aesmodes": (lambda d, **p: aes_modes.encrypt_text(d, p["password"], p["mode"]),
+                 lambda d, **p: aes_modes.decrypt_text(d, p["password"], None)),
+    "cast": (lambda d, **p: cast_cipher.encrypt_text(d, p["password"]),
+             lambda d, **p: cast_cipher.decrypt_text(d, p["password"])),
+    "twofish": (lambda d, **p: twofish_cipher.encrypt_text(d, p["password"]),
+                lambda d, **p: twofish_cipher.decrypt_text(d, p["password"])),
     "des": (des_cipher.des_encrypt, des_cipher.des_decrypt),
     "tripledes": (triple_des.triple_des_encrypt, triple_des.triple_des_decrypt),
     "blowfish": (blowfish.blowfish_encrypt, blowfish.blowfish_decrypt),
@@ -56,6 +71,16 @@ TEXT_OPS = {
     "substitution": (lambda d, **p: substitution.substitution_cipher(d, p["key"], p["alphabet"], decrypt=False),
                      lambda d, **p: substitution.substitution_cipher(d, p["key"], p["alphabet"], decrypt=True)),
     "xor": (xor_cipher.xor_encrypt_hex, xor_cipher.xor_decrypt_hex),
+    "hill": (lambda d, **p: hill.hill_encrypt(d, p["key"]),
+             lambda d, **p: hill.hill_decrypt(d, p["key"])),
+    "enigma": (lambda d, **p: enigma.enigma_cipher(d, p["rotors"], p["positions"], p["plugboard"]),
+               lambda d, **p: enigma.enigma_cipher(d, p["rotors"], p["positions"], p["plugboard"])),
+    "bifid": (lambda d, **p: bifid.bifid_encrypt(d, p.get("keyword", ""), p["period"]),
+              lambda d, **p: bifid.bifid_decrypt(d, p.get("keyword", ""), p["period"])),
+    "foursquare": (lambda d, **p: bifid.foursquare_encrypt(d, p["keyword1"], p["keyword2"]),
+                   lambda d, **p: bifid.foursquare_decrypt(d, p["keyword1"], p["keyword2"])),
+    "scytale": (lambda d, **p: scytale.scytale_encrypt(d, int(p["key"])),
+                lambda d, **p: scytale.scytale_decrypt(d, int(p["key"]))),
     "hex": (lambda d, **p: base_n.hex_encode(d.encode("utf-8")),
             lambda d, **p: base_n._as_text(base_n.hex_decode(d))),
     "base64": (lambda d, **p: base_n.b64_encode(d.encode("utf-8")),
@@ -66,6 +91,13 @@ TEXT_OPS = {
                lambda d, **p: base_n._as_text(base_n.b58_decode(d))),
     "base85": (lambda d, **p: base_n.b85_encode(d.encode("utf-8")),
                lambda d, **p: base_n._as_text(base_n.b85_decode(d))),
+    "base62": (lambda d, **p: base_n.b62_encode(d.encode("utf-8")),
+               lambda d, **p: base_n._as_text(base_n.b62_decode(d))),
+    "base91": (lambda d, **p: base_n.b91_encode(d.encode("utf-8")),
+               lambda d, **p: base_n._as_text(base_n.b91_decode(d))),
+    "htmlent": (web_encodings.html_encode, web_encodings.html_decode),
+    "jwt": (web_encodings.jwt_decode, web_encodings.jwt_decode),   # فك فقط (نفس الدالة)
+    "a1z26": (web_encodings.a1z26_encode, web_encodings.a1z26_decode),
 }
 
 
@@ -84,6 +116,14 @@ BYTES_OPS = {
     "chacha": (chacha20.encrypt_bytes, chacha20.decrypt_bytes),
     "fernet": (fernet_cipher.encrypt_bytes, fernet_cipher.decrypt_bytes),
     "rsa": (rsa_hybrid.encrypt_bytes, rsa_hybrid.decrypt_bytes),
+    "ecies": (lambda d, **p: ecc_ecies.encrypt_bytes(d, p["public_pem"]),
+              lambda d, **p: ecc_ecies.decrypt_bytes(d, p["private_pem"])),
+    "cast": (lambda d, **p: cast_cipher.encrypt_bytes(d, p["password"]),
+             lambda d, **p: cast_cipher.decrypt_bytes(d, p["password"])),
+    "twofish": (lambda d, **p: twofish_cipher.encrypt_bytes(d, p["password"]),
+                lambda d, **p: twofish_cipher.decrypt_bytes(d, p["password"])),
+    "base62": (base_n.b62_encode, lambda d, **p: base_n.b62_decode(d.decode("ascii"))),
+    "base91": (base_n.b91_encode, lambda d, **p: base_n.b91_decode(d.decode("ascii"))),
     "rc4": (rc4.encrypt_bytes, rc4.decrypt_bytes),
     "salsa": (salsa20_cipher.encrypt_bytes, salsa20_cipher.decrypt_bytes),
     "xor": (xor_cipher.xor_bytes, xor_cipher.xor_bytes),

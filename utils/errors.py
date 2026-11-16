@@ -80,3 +80,15 @@ class AuthenticationFailedError(CiphersGatewayError):
 
 class FileTooLargeError(CiphersGatewayError):
     default_key = "error.file_too_large"
+
+
+class InputTooLargeError(CiphersGatewayError):
+    default_key = "error.input_too_large"
+
+
+class InvalidJwtError(FormatError):
+    default_key = "error.jwt_invalid"
+
+
+class SignatureFailedError(CiphersGatewayError):
+    default_key = "error.sig_invalid"

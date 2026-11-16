@@ -1,11 +1,15 @@
 """سجل القدرات (capability registry) — مصدر واحد تعرفه الواجهة والاختبارات."""
-from ciphers.classical import (adfgvx, affine, atbash_rot, bacon, caesar,
-                               multiplicative, playfair, polybius, railfence,
-                               substitution, transposition, vigenere, xor_cipher)
-from ciphers.encoding import base_n, binary, morse
+from ciphers.asymmetric import ecc_ecies, elgamal, rsa_direct
+from ciphers.classical import (adfgvx, affine, atbash_rot, bacon, bifid, caesar,
+                               enigma, hill, multiplicative, playfair, polybius,
+                               railfence, scytale, substitution, transposition,
+                               vigenere, xor_cipher)
+from ciphers.encoding import base_n, binary, morse, web_encodings
 from ciphers.legacy import (blowfish, des_cipher, rc4, salsa20_cipher,
                             triple_des)
-from ciphers.modern import aes_cbc_hmac, aes_gcm, chacha20, fernet_cipher, rsa_hybrid
+from ciphers.modern import (aes_cbc_hmac, aes_gcm, aes_modes, cast_cipher,
+                            chacha20, fernet_cipher, kdf_tools, rsa_hybrid,
+                            twofish_cipher)
 
 REGISTRY = {
     # ---------------------------------------------------------------- حديثة
@@ -26,6 +30,25 @@ REGISTRY = {
     "rsa": dict(icon="🔐", name_en="RSA-OAEP + AES-GCM (Hybrid)", name_ar="آر إس إيه الهجينة",
                 category="modern", secure=True, supports_text=True, supports_file=True,
                 inputs="rsa", notice=None),
+    "aesmodes": dict(icon="🎛️", name_en="AES-CTR / ECB / CFB", name_ar="أوضاع AES التعليمية",
+                     category="modern", secure=False, supports_text=True, supports_file=False,
+                     inputs="aes_mode", notice="warn.aes_modes"),
+    "cast": dict(icon="🏰", name_en="CAST-128-CBC + HMAC", name_ar="كاست-128 مع HMAC",
+                 category="modern", secure=False, supports_text=True, supports_file=True,
+                 inputs="password", notice="warn.cast"),
+    "twofish": dict(icon="🐟", name_en="Twofish-256-CBC + HMAC", name_ar="توفُّفِش مع HMAC",
+                    category="modern", secure=True, supports_text=True, supports_file=True,
+                    inputs="password", notice=None),
+    # ---------------------------------------------------------------- غير متماثل
+    "ecies": dict(icon="📐", name_en="ECIES (X25519 / P-256)", name_ar="تشفير المنحنيات الإهليلجية",
+                  category="asymmetric", secure=True, supports_text=True, supports_file=True,
+                  inputs="ec_curve", notice=None),
+    "elgamal": dict(icon="🧮", name_en="ElGamal (Hybrid)", name_ar="إلغامال التعليمي",
+                    category="asymmetric", secure=False, supports_text=True, supports_file=False,
+                    inputs="elgamal_keys", notice="warn.elgamal"),
+    "rsadirect": dict(icon="📨", name_en="RSA-OAEP (Direct, size-limited)", name_ar="آر إس إيه المباشر",
+                      category="asymmetric", secure=True, supports_text=True, supports_file=False,
+                      inputs="rsa", notice="warn.rsa_direct"),
     # ---------------------------------------------------------------- ترميز
     "binary": dict(icon="🧬", name_en="Binary Encoding", name_ar="الترميز الثنائي",
                    category="encoding", secure=False, supports_text=True, supports_file=True,
@@ -55,6 +78,21 @@ REGISTRY = {
                 category="encoding", secure=False, supports_text=True, supports_file=False,
                 inputs="none", notice="warn.encoding"),
     "morse": dict(icon="📡", name_en="Morse Code", name_ar="شفرة مورس",
+                  category="encoding", secure=False, supports_text=True, supports_file=False,
+                  inputs="none", notice="warn.encoding"),
+    "base62": dict(icon="🔤", name_en="Base62", name_ar="بيس 62",
+                   category="encoding", secure=False, supports_text=True, supports_file=True,
+                   inputs="none", notice="warn.encoding"),
+    "base91": dict(icon="🧾", name_en="basE91", name_ar="بيس 91",
+                   category="encoding", secure=False, supports_text=True, supports_file=True,
+                   inputs="none", notice="warn.encoding"),
+    "htmlent": dict(icon="🏷️", name_en="HTML Entities", name_ar="كيانات HTML",
+                    category="encoding", secure=False, supports_text=True, supports_file=False,
+                    inputs="none", notice="warn.encoding"),
+    "jwt": dict(icon="🎫", name_en="JWT Decoder", name_ar="فك التوكن JWT",
+                category="encoding", secure=False, supports_text=True, supports_file=False,
+                inputs="none", notice="warn.jwt"),
+    "a1z26": dict(icon="1️⃣", name_en="A1Z26", name_ar="أرقام الأبجدية",
                   category="encoding", secure=False, supports_text=True, supports_file=False,
                   inputs="none", notice="warn.encoding"),
     # ---------------------------------------------------------------- كلاسيكية
@@ -112,6 +150,21 @@ REGISTRY = {
     "xor": dict(icon="⊕", name_en="XOR Cipher", name_ar="شفرة XOR",
                 category="classical", secure=False, supports_text=True, supports_file=True,
                 inputs="xor_key", notice="warn.classical"),
+    "hill": dict(icon="🧊", name_en="Hill Cipher (2×2 / 3×3)", name_ar="شفرة هيل",
+                 category="classical", secure=False, supports_text=True, supports_file=False,
+                 inputs="hill_key", notice="warn.hill"),
+    "enigma": dict(icon="⚙️", name_en="Enigma I (Rotors I-V, Reflector B)", name_ar="آلة إنجما",
+                   category="classical", secure=False, supports_text=True, supports_file=False,
+                   inputs="enigma", notice="warn.classical"),
+    "bifid": dict(icon="🔱", name_en="Bifid Cipher", name_ar="شفرة بايفِد",
+                  category="classical", secure=False, supports_text=True, supports_file=False,
+                  inputs="bifid", notice="warn.classical"),
+    "foursquare": dict(icon="🔲", name_en="Four-Square Cipher", name_ar="المربعات الأربعة",
+                       category="classical", secure=False, supports_text=True, supports_file=False,
+                       inputs="foursquare", notice="warn.classical"),
+    "scytale": dict(icon="🏟️", name_en="Scytale", name_ar="السكيتالي الإسبارطي",
+                    category="classical", secure=False, supports_text=True, supports_file=False,
+                    inputs="band", notice="warn.classical"),
     # ---------------------------------------------------------------- تاريخية
     "des": dict(icon="🗝️", name_en="DES (ECB)", name_ar="خوارزمية DES",
                 category="legacy", secure=False, supports_text=True, supports_file=False,
@@ -130,11 +183,14 @@ REGISTRY = {
                   inputs="rc4_key", notice="warn.legacy_rc4"),
 }
 
-# الترتيب: الحديثة ثم الكلاسيكية ثم الترميز ثم التاريخية
-ORDER = ["aes", "aescbc", "chacha", "fernet", "rsa",
+# الترتيب: غير المتماثل ثم الحديثة ثم الكلاسيكية ثم الترميز ثم التاريخية
+ORDER = ["ecies", "elgamal", "rsadirect",
+         "aes", "aescbc", "chacha", "fernet", "rsa", "aesmodes", "cast",
+         "twofish",
          "caesar", "additive", "rot13", "multiplicative", "affine", "atbash",
          "vigenere", "autokey", "beaufort", "playfair", "railfence", "columnar",
          "pbox", "bacon", "polybius", "adfgvx", "substitution", "xor",
-         "binary", "base64", "base32", "base58", "base85", "hex", "octal",
-         "ascii", "url", "morse",
+         "hill", "enigma", "bifid", "foursquare", "scytale",
+         "binary", "base64", "base32", "base58", "base62", "base85", "base91",
+         "hex", "octal", "ascii", "url", "morse", "htmlent", "jwt", "a1z26",
          "des", "tripledes", "blowfish", "rc4", "salsa"]

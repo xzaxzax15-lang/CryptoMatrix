@@ -15,7 +15,8 @@ from utils.errors import CiphersGatewayError
 from utils.validation import (require_coprime, require_int, require_password,
                               require_text, validate_permutation)
 
-HOME, KEYS, HASHING, DETECT = "__home__", "__keys__", "__hashing__", "__detect__"
+HOME, KEYS, HASHING, DETECT, SIGN, KDF = ("__home__", "__keys__", "__hashing__",
+                                          "__detect__", "__sign__", "__kdf__")
 
 st.set_page_config(page_title="Ciphers Gateway", page_icon="🔐",
                    layout="wide", initial_sidebar_state="expanded")
@@ -42,6 +43,10 @@ def _name(meta, lang):
     return meta["name_ar"] if lang == "ar" else meta["name_en"]
 
 
+def _mode():
+    return st.session_state.get("theme_mode", "dark")
+
+
 # ---------------------------------------------------------------- الشريط الجانبي
 def sidebar():
     with st.sidebar:
@@ -58,11 +63,15 @@ def sidebar():
                             [c for c, _, _ in LANGUAGES],
                             format_func=lambda c: dict((a, b) for a, b, _ in LANGUAGES)[c],
                             key="lang")
+        st.radio("🎨 " + t("ui.theme_mode", lang), ["dark", "cipher"],
+                 format_func=lambda v: t("ui.theme." + v, lang),
+                 horizontal=True, key="theme_mode")
         query = st.text_input(t("nav.search", lang), key="q").strip().lower()
 
         pages = [(HOME, t("nav.home", lang)), (DETECT, t("nav.detect", lang)),
-                 (KEYS, t("nav.keys", lang)), (HASHING, t("nav.hashing", lang))]
-        for cat in ("modern", "classical", "encoding", "legacy"):
+                 (KEYS, t("nav.keys", lang)), (HASHING, t("nav.hashing", lang)),
+                 (SIGN, t("nav.sign", lang)), (KDF, t("nav.kdf", lang))]
+        for cat in ("asymmetric", "modern", "classical", "encoding", "legacy"):
             group = [(aid, m) for aid, m in REGISTRY.items() if m["category"] == cat]
             if query:
                 group = [(aid, m) for aid, m in group
@@ -85,23 +94,25 @@ def _card_html(aid, m, lang):
 
 
 def render_home(lang):
-    theme.inject(None, is_rtl(lang))
+    theme.inject("home", is_rtl(lang), mode=_mode(), category="home")
     st.markdown("<div class='cm-hero'><div class='cm-kicker-home'>"
                 + t("home.kicker", lang) + "</div><h1>Ciphers Gateway</h1><p class='lead'>"
                 + t("home.lead", lang) + "</p></div>", unsafe_allow_html=True)
     stats = st.columns(5)
     for col, (num, key) in zip(stats, [(str(len(REGISTRY)), "home.stat.algos"),
-                                       ("4", "home.stat.cats"),
+                                       ("5", "home.stat.cats"),
                                        (str(len(HASHES)), "home.stat.hashes"),
                                        ("UTF-8", "home.stat.utf8"),
                                        ("100%", "home.stat.local")]):
         col.markdown("<div class='cm-stat'><b>" + num + "</b><span>"
                      + t(key, lang) + "</span></div>", unsafe_allow_html=True)
-    filt = st.radio("filter", [t("cat.all", lang), t("nav.group.classical", lang),
+    filt = st.radio("filter", [t("cat.all", lang), t("nav.group.asymmetric", lang),
+                               t("nav.group.classical", lang),
                                t("nav.group.modern", lang), t("nav.group.encoding", lang),
                                t("nav.group.legacy", lang)],
                     horizontal=True, key="home_filter", label_visibility="collapsed")
-    cat_map = {t("cat.all", lang): None, t("nav.group.classical", lang): "classical",
+    cat_map = {t("cat.all", lang): None, t("nav.group.asymmetric", lang): "asymmetric",
+               t("nav.group.classical", lang): "classical",
                t("nav.group.modern", lang): "modern", t("nav.group.encoding", lang): "encoding",
                t("nav.group.legacy", lang): "legacy"}
     want = cat_map[filt]
@@ -148,6 +159,53 @@ def _rsa_inputs(lang, tag):
 def _coprime_options(n):
     import math
     return [k for k in range(1, n) if math.gcd(k, n) == 1]
+
+
+def _ec_inputs(lang, tag):
+    from ciphers.asymmetric import ecc_ecies
+    with st.expander(t("ec.box", lang)):
+        curve = st.selectbox(t("ec.curve", lang), list(ecc_ecies.CURVES),
+                             key="ec_curve")
+        if st.button(t("rsa.generate", lang), key="ec_gen_" + tag, type="primary"):
+            with st.spinner("…"):
+                priv, pub = ecc_ecies.generate_key_pair(curve)
+            st.session_state["ec_priv"], st.session_state["ec_pub"] = priv, pub
+            st.success(t("rsa.gen_ok", lang))
+        if st.session_state.get("ec_pub"):
+            d1, d2 = st.columns(2)
+            d1.download_button(t("rsa.dl_pub", lang), st.session_state["ec_pub"],
+                               file_name="ec_public.pem", key="ec_dl_pub_" + tag)
+            d2.download_button(t("rsa.dl_priv", lang), st.session_state["ec_priv"],
+                               file_name="ec_private.pem", key="ec_dl_priv_" + tag)
+    st.caption(t("ec.warn", lang))
+    pub = st.text_area(t("rsa.public", lang), value=st.session_state.get("ec_pub", ""),
+                       height=110, key=tag + "_pub")
+    priv = st.text_area(t("rsa.private", lang), value=st.session_state.get("ec_priv", ""),
+                        height=140, key=tag + "_priv")
+    return pub, priv
+
+
+def _elgamal_inputs(lang, tag):
+    from ciphers.asymmetric import elgamal
+    with st.expander(t("elg.box", lang)):
+        st.caption(t("elg.gen_note", lang))
+        if st.button(t("rsa.generate", lang), key="elg_gen_" + tag, type="primary"):
+            with st.spinner("…"):
+                priv, pub = elgamal.generate_key_pair()
+            st.session_state["elg_priv"], st.session_state["elg_pub"] = priv, pub
+            st.success(t("rsa.gen_ok", lang))
+        if st.session_state.get("elg_pub"):
+            d1, d2 = st.columns(2)
+            d1.download_button(t("rsa.dl_pub", lang), st.session_state["elg_pub"],
+                               file_name="elgamal_public.txt", key="elg_dl_pub_" + tag)
+            d2.download_button(t("rsa.dl_priv", lang), st.session_state["elg_priv"],
+                               file_name="elgamal_private.txt", key="elg_dl_priv_" + tag)
+    st.caption(t("elg.warn", lang))
+    pub = st.text_area(t("rsa.public", lang), value=st.session_state.get("elg_pub", ""),
+                       height=110, key=tag + "_pub")
+    priv = st.text_area(t("rsa.private", lang), value=st.session_state.get("elg_priv", ""),
+                        height=140, key=tag + "_priv")
+    return pub, priv
 
 
 def _inputs(algo_id, m, lang, tag):
@@ -209,10 +267,41 @@ def _inputs(algo_id, m, lang, tag):
         p["key"] = st.text_input(t("in.rc4_key", lang), type="password", key=tag + "_k")
     elif kind == "xor_key":
         p["key"] = st.text_input(t("in.xor_key", lang), type="password", key=tag + "_k")
+    elif kind == "aes_mode":
+        p["password"] = st.text_input(t("in.password", lang), type="password",
+                                      key=tag + "_pw")
+        p["mode"] = st.selectbox(t("in.aes_mode", lang), ["CTR", "CFB", "ECB"],
+                                 key=tag + "_mode")
+    elif kind == "ec_curve":
+        p["public_pem"], p["private_pem"] = _ec_inputs(lang, tag)
+    elif kind == "elgamal_keys":
+        p["public_pem"], p["private_pem"] = _elgamal_inputs(lang, tag)
+    elif kind == "hill_key":
+        p["key"] = st.text_input(t("in.hill_key", lang),
+                                 help=t("in.hill_key_help", lang), key=tag + "_k")
+    elif kind == "enigma":
+        p["rotors"] = st.text_input(t("in.enigma_rotors", lang), value="I II III",
+                                    key=tag + "_rot")
+        p["positions"] = st.text_input(t("in.enigma_pos", lang), value="AAA",
+                                       key=tag + "_pos")
+        p["plugboard"] = st.text_input(t("in.enigma_plug", lang), value="",
+                                       help=t("in.enigma_plug_help", lang),
+                                       key=tag + "_plug")
+    elif kind == "bifid":
+        p["keyword"] = st.text_input(t("in.keyword", lang), key=tag + "_kw")
+        p["period"] = st.number_input(t("in.bifid_period", lang), min_value=2,
+                                      max_value=20, value=5, key=tag + "_per")
+    elif kind == "foursquare":
+        p["keyword1"] = st.text_input(t("in.keyword1", lang), key=tag + "_k1")
+        p["keyword2"] = st.text_input(t("in.keyword2", lang), key=tag + "_k2")
+    elif kind == "band":
+        p["key"] = st.number_input(t("in.band", lang), min_value=2, max_value=32,
+                                   value=4, key=tag + "_k")
     return p
 
 
 def _validate(m, encrypt, data, params):
+    from ciphers.asymmetric import ecc_ecies, elgamal
     from ciphers.classical import transposition
     from ciphers.classical.vigenere import _key_stream
     from ciphers.legacy import blowfish, des_cipher, triple_des
@@ -254,6 +343,42 @@ def _validate(m, encrypt, data, params):
     elif kind in ("rc4_key", "xor_key"):
         if not params.get("key"):
             raise EmptyKeyError()
+    elif kind == "aes_mode":
+        require_password(params["password"])
+    elif kind == "ec_curve":
+        pem = params.get("public_pem") if encrypt else params.get("private_pem")
+        if not (pem or "").strip():
+            raise EmptyKeyError()
+        (ecc_ecies._load_public if encrypt else ecc_ecies._load_private)(pem)
+    elif kind == "elgamal_keys":
+        pem = params.get("public_pem") if encrypt else params.get("private_pem")
+        if not (pem or "").strip():
+            raise EmptyKeyError()
+        (elgamal.load_public if encrypt else elgamal.load_private)(pem)
+    elif kind == "hill_key":
+        from ciphers.classical.hill import _parse_matrix
+        parts = [q for q in (params["key"] or "").replace(" ", "").split(",")]
+        size = 3 if len(parts) == 9 else 2
+        if len(parts) not in (4, 9):
+            from utils.errors import InvalidKeyError
+            raise InvalidKeyError("error.hill_key", n=size)
+        _parse_matrix(params["key"], size)
+    elif kind == "enigma":
+        from ciphers.classical.enigma import (_parse_plugboard, _parse_positions,
+                                              _parse_rotors)
+        _parse_rotors(params["rotors"])
+        _parse_positions(params["positions"])
+        _parse_plugboard(params["plugboard"])
+    elif kind == "bifid":
+        if not 2 <= int(params["period"]) <= 20:
+            from utils.errors import InvalidKeyError
+            raise InvalidKeyError("error.bifid_period")
+    elif kind == "foursquare":
+        for kw in ("keyword1", "keyword2"):
+            if not (params.get(kw) or "").strip():
+                raise EmptyKeyError()
+    elif kind == "band":
+        require_int(int(params["key"]), 2, 32, field="band size")
     elif kind == "rsa":
         pem = params.get("public_pem") if encrypt else params.get("private_pem")
         if not (pem or "").strip():
@@ -324,7 +449,8 @@ def _tool_body(algo_id, m, encrypt, lang):
 
 def render_tool(algo_id, lang):
     m = REGISTRY[algo_id]
-    theme.inject(algo_id, is_rtl(lang))
+    theme.inject(algo_id, is_rtl(lang), mode=_mode(),
+                 category=m["category"])
     st.markdown("## " + m["icon"] + "  " + _name(m, lang)
                 + "  \n`" + m["name_en"] + "`", unsafe_allow_html=False)
     if m.get("notice"):
@@ -344,7 +470,7 @@ def render_tool(algo_id, lang):
 
 # ---------------------------------------------------------------- مفاتيح وهاش
 def render_keys(lang):
-    theme.inject("rsa", is_rtl(lang))
+    theme.inject("keys", is_rtl(lang), mode=_mode(), category="keys")
     st.title("🔑 " + t("nav.keys", lang))
     st.caption(t("rsa.warn", lang))
     bits = st.selectbox(t("rsa.bits", lang), [2048, 3072, 4096], key="km_bits")
@@ -364,7 +490,7 @@ def render_keys(lang):
 
 
 def render_hashing(lang):
-    theme.inject(None, is_rtl(lang))
+    theme.inject("hashing", is_rtl(lang), mode=_mode(), category="hashing")
     st.title("#️⃣ " + t("nav.hashing", lang))
     st.warning(t("warn.hash", lang))
     tab1, tab2, tab3, tab4 = st.tabs([t("hash.tab.hash", lang), t("hash.tab.hmac", lang),
@@ -457,7 +583,7 @@ def _extra_lines(c, lang):
 
 
 def render_detect(lang):
-    theme.inject("detect", is_rtl(lang))
+    theme.inject("detect", is_rtl(lang), mode=_mode(), category="detect")
     st.markdown("## 🧭 " + t("nav.detect", lang))
     st.caption(t("detect.lead", lang))
     text = st.text_area(t("detect.input", lang), height=160, key="det_text")
@@ -495,6 +621,101 @@ def render_detect(lang):
             _show_err(e, lang)
 
 
+# ---------------------------------------------------------------- التواقيع
+def render_sign(lang):
+    theme.inject("sign", is_rtl(lang), mode=_mode(), category="sign")
+    st.title("✍️ " + t("nav.sign", lang))
+    st.warning(t("warn.sign", lang))
+    from ciphers import signatures
+    kind = st.radio(t("sig.kind", lang),
+                    [signatures.ED25519, signatures.ECDSA_P256],
+                    horizontal=True, key="sig_kind")
+    c1, c2 = st.columns(2)
+    with c1:
+        st.subheader(t("sig.sign_title", lang))
+        priv = st.text_area(t("rsa.private", lang), key="sig_priv", height=140)
+        msg = st.text_area(t("in.text_enc", lang), key="sig_msg", height=110)
+        if st.button(t("sig.sign_btn", lang), key="sig_run", type="primary"):
+            try:
+                require_text(msg)
+                if not priv.strip():
+                    from utils.errors import EmptyKeyError
+                    raise EmptyKeyError()
+                sig = signatures.sign_text(msg, priv, kind)
+                st.session_state["last_sig"] = sig
+                st.success(t("sig.ok", lang))
+                st.code(sig, language="text")
+                st.download_button(t("file.download", lang), sig,
+                                   file_name="signature.b64", key="sig_dl")
+            except CiphersGatewayError as e:
+                _show_err(e, lang)
+    with c2:
+        st.subheader(t("sig.verify_title", lang))
+        pub = st.text_area(t("rsa.public", lang), key="sig_pub", height=140)
+        msg2 = st.text_area(t("in.text_enc", lang), key="sig_msg2", height=110)
+        sig2 = st.text_area(t("sig.signature", lang),
+                            value=st.session_state.get("last_sig", ""),
+                            key="sig_sig", height=90)
+        if st.button(t("sig.verify_btn", lang), key="sig_verify"):
+            try:
+                ok = signatures.verify_text(msg2, sig2.strip(), pub, kind)
+                st.success(t("sig.valid", lang)) if ok else st.error(t("error.sig_invalid", lang))
+            except CiphersGatewayError as e:
+                _show_err(e, lang)
+    with st.expander("🔑 " + t("sig.gen_title", lang)):
+        if st.button(t("sig.gen_btn", lang), key="sig_gen", type="primary"):
+            priv, pub = signatures.generate_key_pair(kind)
+            st.session_state["sig_priv"], st.session_state["sig_pub"] = priv, pub
+            st.success(t("rsa.gen_ok", lang))
+        if st.session_state.get("sig_pub"):
+            st.caption(t("sig.priv_here", lang))
+            st.code(st.session_state["sig_priv"], language="text")
+            st.caption(t("sig.pub_here", lang))
+            st.code(st.session_state["sig_pub"], language="text")
+
+
+# ---------------------------------------------------------------- اشتقاق المفاتيح
+def render_kdf(lang):
+    theme.inject("kdf", is_rtl(lang), mode=_mode(), category="kdf")
+    st.title("🔑 " + t("nav.kdf", lang))
+    st.caption(t("kdf.lead", lang))
+    from ciphers.modern import kdf_tools
+    algo = st.selectbox(t("kdf.algo", lang), kdf_tools.ALGOS, key="kdf_algo")
+    pw = st.text_input(t("in.password", lang), type="password", key="kdf_pw")
+    c1, c2 = st.columns(2)
+    with c1:
+        salt_in = st.text_input(t("kdf.salt", lang), key="kdf_salt",
+                                help=t("kdf.salt_help", lang))
+    with c2:
+        if algo == "PBKDF2-HMAC-SHA256":
+            iters = st.number_input(t("kdf.iterations", lang), min_value=1000,
+                                    max_value=5_000_000, value=200_000,
+                                    step=10_000, key="kdf_iter")
+            params = {"iterations": int(iters)}
+        elif algo == "scrypt":
+            n_pow = st.select_slider(t("kdf.scrypt_n", lang),
+                                     options=range(12, 21), value=14, key="kdf_n")
+            params = {"N": 2 ** int(n_pow)}
+        else:
+            tc = st.slider(t("kdf.argon_t", lang), 1, 10, 3, key="kdf_tc")
+            mc = st.select_slider(t("kdf.argon_m", lang),
+                                  options=[16, 32, 64, 128, 256, 512, 1024],
+                                  value=64, key="kdf_mc")
+            params = {"time_cost": tc, "memory_cost": mc * 1024}
+    if st.button(t("kdf.derive", lang), key="kdf_run", type="primary"):
+        try:
+            require_password(pw)
+            key, salt, ms = kdf_tools.derive(pw, algo, salt_in, **params)
+            st.success(t("kdf.ok", lang, ms=ms))
+            s1, s2 = st.columns(2)
+            s1.metric(t("kdf.key", lang), key[:16] + "…")
+            s2.metric(t("kdf.time", lang), f"{ms} ms")
+            st.code("key  (hex): " + key + "\nsalt (hex): " + salt, language="text")
+            st.info(t("kdf.note_" + algo.replace("-", "_"), lang))
+        except CiphersGatewayError as e:
+            _show_err(e, lang)
+
+
 # ---------------------------------------------------------------- main
 def main():
     lang, page = sidebar()
@@ -506,6 +727,10 @@ def main():
         render_hashing(lang)
     elif page == DETECT:
         render_detect(lang)
+    elif page == SIGN:
+        render_sign(lang)
+    elif page == KDF:
+        render_kdf(lang)
     else:
         render_tool(page, lang)
 
