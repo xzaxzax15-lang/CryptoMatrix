@@ -8,8 +8,8 @@ from ciphers.encoding import base_n, binary, morse, web_encodings
 from ciphers.legacy import (blowfish, des_cipher, rc4, salsa20_cipher,
                             triple_des)
 from ciphers.modern import (aes_cbc_hmac, aes_gcm, aes_modes, cast_cipher,
-                            chacha20, fernet_cipher, kdf_tools, rsa_hybrid,
-                            twofish_cipher)
+                            chacha20, fernet_cipher, kdf_tools, otp,
+                            rsa_hybrid, twofish_cipher)
 
 REGISTRY = {
     # ---------------------------------------------------------------- حديثة
@@ -39,6 +39,9 @@ REGISTRY = {
     "twofish": dict(icon="🐟", name_en="Twofish-256-CBC + HMAC", name_ar="توفُّفِش مع HMAC",
                     category="modern", secure=True, supports_text=True, supports_file=True,
                     inputs="password", notice=None),
+    "otp": dict(icon="🔯", name_en="One-Time Pad (perfect secrecy)", name_ar="اللوحة لمرة واحدة",
+                category="modern", secure=True, supports_text=True, supports_file=False,
+                inputs="otp_pad", notice="warn.otp"),
     # ---------------------------------------------------------------- غير متماثل
     "ecies": dict(icon="📐", name_en="ECIES (X25519 / P-256)", name_ar="تشفير المنحنيات الإهليلجية",
                   category="asymmetric", secure=True, supports_text=True, supports_file=True,
@@ -186,7 +189,7 @@ REGISTRY = {
 # الترتيب: غير المتماثل ثم الحديثة ثم الكلاسيكية ثم الترميز ثم التاريخية
 ORDER = ["ecies", "elgamal", "rsadirect",
          "aes", "aescbc", "chacha", "fernet", "rsa", "aesmodes", "cast",
-         "twofish",
+         "twofish", "otp",
          "caesar", "additive", "rot13", "multiplicative", "affine", "atbash",
          "vigenere", "autokey", "beaufort", "playfair", "railfence", "columnar",
          "pbox", "bacon", "polybius", "adfgvx", "substitution", "xor",

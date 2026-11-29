@@ -26,6 +26,10 @@ def _check(text):
 def scytale_encrypt(text, band):
     require_text(text)
     _check(text)
+    bad = sorted({ch for ch in text if not ch.isalpha()})
+    if bad:                       # حروف إنجليزية فقط — رفض لا تنظيف
+        raise UnsupportedAlphabetError(lang="English (A-Z)",
+                                       chars="".join(bad[:8]))
     letters = _letters(text)
     if not letters:
         from utils.errors import EmptyInputError

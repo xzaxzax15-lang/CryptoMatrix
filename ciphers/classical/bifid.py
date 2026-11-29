@@ -25,8 +25,10 @@ def _pos(square):
 
 
 def _check_letters(text):
+    # سياسة المشروع: ارفض لا تنظّف — الأرقام/الترقيم تُرفض لا تُسقط
     bad = sorted({ch for ch in text
-                  if ch.isalpha() and not ("a" <= ch.lower() <= "z")})
+                  if ch.isalpha() and not ("a" <= ch.lower() <= "z")
+                  or not (ch.isalpha() or ch.isspace())})
     if bad:
         raise UnsupportedAlphabetError(lang="English (A-Z)",
                                        chars="".join(bad[:8]))

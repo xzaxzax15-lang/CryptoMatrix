@@ -90,5 +90,9 @@ class InvalidJwtError(FormatError):
     default_key = "error.jwt_invalid"
 
 
+class InvalidPadError(FormatError):
+    default_key = "error.pad_invalid"
+
+
 class SignatureFailedError(CiphersGatewayError):
     default_key = "error.sig_invalid"

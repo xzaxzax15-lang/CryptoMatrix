@@ -39,6 +39,8 @@ ALGO_ACCENTS = {
     "base91": ("#d1913c", "#ffd194"), "htmlent": ("#43cea2", "#185a9d"),
     "jwt": ("#e52d27", "#b31217"), "a1z26": ("#ff7b00", "#ffd000"),
     "sign": ("#00b8ba", "#7d4fbe"), "kdf": ("#00416a", "#799f0c"),
+    "otp": ("#00e5ff", "#00b0ff"), "toolhub": ("#00d2ff", "#7b2cbf"),
+    "challenges": ("#ffd54f", "#ff6d00"),
     "detect": ("#f9d423", "#ff4e50"),
 }
 
@@ -55,6 +57,8 @@ IDENTITY = {
     "keys": ("🔑", "🔐", "🗝️", "📜", "📐"),
     "sign": ("✍️", "🖋️", "📜", "✅", "🔑"),
     "kdf": ("🔑", "⚒️", "⚙️", "🔥", "🧱"),
+    "toolhub": ("🧰", "🔐", "🔓", "🗝️", "📨"),
+    "challenges": ("🎮", "🏆", "🗝️", "🧩", "🚀"),
 }
 IDENTITY_COLORS = {
     "modern": ("#00e5ff", "#2979ff"),

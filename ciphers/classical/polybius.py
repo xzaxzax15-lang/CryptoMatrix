@@ -15,6 +15,8 @@ def polybius_encode(text):
     pos = _positions()
     out = []
     for ch in text:
+        if ch.isdigit():
+            raise UnsupportedAlphabetError(lang="digits 1-5 pairs", chars=ch)
         up = ch.upper()
         if ch.isalpha():
             if not ("A" <= up <= "Z"):

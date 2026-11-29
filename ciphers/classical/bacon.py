@@ -17,7 +17,10 @@ for _k, _v in _BACON24.items():        # أول تعريف يفوز → فك ا�
 
 
 def _check_letters(text):
-    bad = sorted({ch for ch in text if ch.isalpha() and not ("a" <= ch.lower() <= "z")})
+    # سياسة المشروع: ارفض لا تنظّف — أي محرف غير حرف/مسافة يُرفض صراحة
+    bad = sorted({ch for ch in text
+                  if ch.isalpha() and not ("a" <= ch.lower() <= "z")
+                  or not (ch.isalpha() or ch.isspace())})
     if bad:
         raise UnsupportedAlphabetError(lang="English (A-Z)", chars="".join(bad[:8]))
 

@@ -9,7 +9,8 @@ from ciphers.encoding import base_n, binary, morse, web_encodings
 from ciphers.legacy import (blowfish, des_cipher, rc4, salsa20_cipher,
                             triple_des)
 from ciphers.modern import (aes_cbc_hmac, aes_gcm, aes_modes, cast_cipher,
-                            chacha20, fernet_cipher, rsa_hybrid, twofish_cipher)
+                            chacha20, fernet_cipher, otp, rsa_hybrid,
+                            twofish_cipher)
 
 # (encrypt, decrypt) على مستوى النص — كل دالة (data, **params) → نص
 TEXT_OPS = {
@@ -30,11 +31,14 @@ TEXT_OPS = {
              lambda d, **p: cast_cipher.decrypt_text(d, p["password"])),
     "twofish": (lambda d, **p: twofish_cipher.encrypt_text(d, p["password"]),
                 lambda d, **p: twofish_cipher.decrypt_text(d, p["password"])),
+    "otp": (lambda d, **p: otp.encrypt_text(d, p["pad"]),
+            lambda d, **p: otp.decrypt_text(d, p["pad"])),
     "des": (des_cipher.des_encrypt, des_cipher.des_decrypt),
     "tripledes": (triple_des.triple_des_encrypt, triple_des.triple_des_decrypt),
     "blowfish": (blowfish.blowfish_encrypt, blowfish.blowfish_decrypt),
     "rc4": (rc4.encrypt_text, rc4.decrypt_text),
-    "salsa": (salsa20_cipher.encrypt_text, salsa20_cipher.decrypt_text),
+    "salsa": (lambda d, key=None, **p: salsa20_cipher.encrypt_text(d, key),
+              lambda d, key=None, **p: salsa20_cipher.decrypt_text(d, key)),
     "binary": (binary.text_to_binary, binary.binary_to_text),
     "morse": (morse.morse_encode, morse.morse_decode),
     "url": (base_n.url_encode, base_n.url_decode),
@@ -106,6 +110,9 @@ def run_text(algo_id, encrypt, data, **params):
         enc_fn, dec_fn = TEXT_OPS[algo_id]
     except KeyError:
         raise ValueError(f"unknown algorithm: {algo_id}") from None
+    if not (data or "").strip():          # مدخل فارغ يُرفض موحدًا
+        from utils.errors import EmptyInputError
+        raise EmptyInputError()
     return (enc_fn if encrypt else dec_fn)(data, **params)
 
 
@@ -125,7 +132,8 @@ BYTES_OPS = {
     "base62": (base_n.b62_encode, lambda d, **p: base_n.b62_decode(d.decode("ascii"))),
     "base91": (base_n.b91_encode, lambda d, **p: base_n.b91_decode(d.decode("ascii"))),
     "rc4": (rc4.encrypt_bytes, rc4.decrypt_bytes),
-    "salsa": (salsa20_cipher.encrypt_bytes, salsa20_cipher.decrypt_bytes),
+    "salsa": (lambda d, key=None, **p: salsa20_cipher.encrypt_bytes(d, key),
+              lambda d, key=None, **p: salsa20_cipher.decrypt_bytes(d, key)),
     "xor": (xor_cipher.xor_bytes, xor_cipher.xor_bytes),
     "binary": (lambda d, **p: binary.file_to_binary(d).encode("ascii"),
                lambda d, **p: binary.binary_to_file(d.decode("ascii"))),

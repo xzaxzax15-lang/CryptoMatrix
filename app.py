@@ -26,10 +26,14 @@ def _goto_label(label):
     st.session_state["nav"] = label
 
 
+def _prefill_tool(algo_id, text):
+    st.session_state[algo_id + "_d_text"] = text
+    _goto_tool(algo_id)
+
+
 def _goto_tool(algo_id):
-    m = REGISTRY[algo_id]
-    _goto_label(m["icon"] + " " + (m["name_ar"] if st.session_state.get("lang") == "ar"
-                                   else m["name_en"]))
+    st.session_state["toolhub_pick"] = algo_id
+    _goto_label(t("nav.tools", st.session_state.get("lang", "en")))
 
 
 def _show_err(e, lang):
@@ -66,21 +70,17 @@ def sidebar():
         st.radio("🎨 " + t("ui.theme_mode", lang), ["dark", "cipher"],
                  format_func=lambda v: t("ui.theme." + v, lang),
                  horizontal=True, key="theme_mode")
-        query = st.text_input(t("nav.search", lang), key="q").strip().lower()
-
-        pages = [(HOME, t("nav.home", lang)), (DETECT, t("nav.detect", lang)),
-                 (KEYS, t("nav.keys", lang)), (HASHING, t("nav.hashing", lang)),
-                 (SIGN, t("nav.sign", lang)), (KDF, t("nav.kdf", lang))]
-        for cat in ("asymmetric", "modern", "classical", "encoding", "legacy"):
-            group = [(aid, m) for aid, m in REGISTRY.items() if m["category"] == cat]
-            if query:
-                group = [(aid, m) for aid, m in group
-                         if query in m["name_en"].lower() or query in m["name_ar"]]
-            pages += [(aid, m["icon"] + " " + _name(m, lang)) for aid, m in group]
-        labels = [lbl for _, lbl in pages]
-        choice = st.radio("nav", labels, key="nav", label_visibility="collapsed")
+        st.radio("🧭 " + t("ui.navigate", lang),
+                 [t("nav.home", lang), t("nav.tools", lang), t("nav.detect", lang),
+                  t("nav.challenges", lang), t("nav.hashing", lang), t("nav.sign", lang),
+                  t("nav.kdf", lang), t("nav.keys", lang)],
+                 key="nav", label_visibility="collapsed")
         st.session_state["lang_prev"] = lang
-        return lang, pages[labels.index(choice)][0]
+        nav_map = {t("nav.home", lang): HOME, t("nav.tools", lang): TOOLHUB,
+                   t("nav.detect", lang): DETECT, t("nav.challenges", lang): CHAL,
+                   t("nav.hashing", lang): HASHING, t("nav.sign", lang): SIGN,
+                   t("nav.kdf", lang): KDF, t("nav.keys", lang): KEYS}
+        return lang, nav_map[st.session_state["nav"]]
 
 
 # ---------------------------------------------------------------- الرئيسية
@@ -124,7 +124,7 @@ def render_home(lang):
                 m = REGISTRY[aid]
                 st.markdown(_card_html(aid, m, lang), unsafe_allow_html=True)
                 st.button(t("home.explore", lang), key="go_" + aid,
-                          on_click=_goto_label, args=(m["icon"] + " " + _name(m, lang),),
+                          on_click=_goto_tool, args=(aid,),
                           use_container_width=True)
 
 
@@ -343,6 +343,11 @@ def _validate(m, encrypt, data, params):
     elif kind in ("rc4_key", "xor_key"):
         if not params.get("key"):
             raise EmptyKeyError()
+    elif kind == "otp_pad":
+        from utils.validation import validate_hex
+        if not (params.get("pad") or "").strip():
+            raise EmptyKeyError()
+        validate_hex(params["pad"])
     elif kind == "aes_mode":
         require_password(params["password"])
     elif kind == "ec_curve":
@@ -615,10 +620,145 @@ def render_detect(lang):
                         st.button(t("detect.open_hashing", lang), key="det_go_h_" + c["id"],
                                   on_click=_goto_label,
                                   args=("#️⃣ " + t("nav.hashing", lang),))
+            # ---- ⚡ الحل التلقائي: يفك فعليًا ولا يقترح فقط
+            st.divider()
+            if st.button("⚡ " + t("auto.run", lang), key="auto_run",
+                         type="primary"):
+                from services import autosolve
+                with st.spinner("…"):
+                    sols, notes = autosolve.autosolve(text)
+                st.session_state["auto_solutions"] = sols
+                st.session_state["auto_notes"] = notes
+                st.session_state["auto_text"] = text
+            sols = st.session_state.get("auto_solutions")
+            if sols:
+                st.markdown("### ⚡ " + t("auto.title", lang))
+                for i, s in enumerate(sols):
+                    m = REGISTRY.get(s["algo"])
+                    head = ((m["icon"] + " " + _name(m, lang)) if m
+                            else s["algo"])
+                    meta = " · ".join(f"{k}={v}" for k, v in s["meta"].items())
+                    st.markdown(f"**{head}** — `{int(s['conf']*100)}%`"
+                                + (f" · {meta}" if meta else ""))
+                    st.code(s["result"], language="text")
+                    aid = s["algo"]
+                    if aid in REGISTRY:
+                        st.button(t("auto.open_tool", lang),
+                                  key=f"auto_go_{i}",
+                                  on_click=_prefill_tool,
+                                  args=(aid, s["result"]))
+                for target, note_key in st.session_state.get("auto_notes", []):
+                    st.info(t("auto.unsolvable", lang) + " "
+                            + t(note_key, lang, **{"algo": ""}))
             if len(cands) > 1:
                 st.info(t("detect.disclaimer", lang))
         except CiphersGatewayError as e:
             _show_err(e, lang)
+
+
+# ---------------------------------------------------------------- مركز الأدوات
+def render_toolhub(lang):
+    theme.inject("toolhub", is_rtl(lang), mode=_mode(), category="toolhub")
+    st.markdown("## 🧰 " + t("nav.tools", lang))
+    st.caption(t("toolhub.lead", lang))
+    cat_icon = {"asymmetric": "🔑", "modern": "🛡️", "classical": "🏛️",
+                "encoding": "🧬", "legacy": "🗝️"}
+    def _pick_label(aid):
+        m = REGISTRY[aid]
+        return (cat_icon.get(m["category"], "•") + " "
+                + t("nav.group." + m["category"], lang) + " · "
+                + m["icon"] + " " + _name(m, lang))
+    aid = st.selectbox(t("toolhub.pick", lang), ORDER,
+                       format_func=_pick_label, key="toolhub_pick")
+    popular = ["aes", "base64", "morse", "vigenere", "caesar", "binary"]
+    chips = st.columns(len(popular))
+    for col, pid in zip(chips, popular):
+        col.button(REGISTRY[pid]["icon"] + " " + _name(REGISTRY[pid], lang),
+                   key="chip_" + pid,
+                   on_click=lambda p=pid: st.session_state.__setitem__(
+                       "toolhub_pick", p))
+    st.divider()
+    render_tool(aid, lang)
+
+
+# ---------------------------------------------------------------- التحديات
+def render_challenges(lang):
+    theme.inject("challenges", is_rtl(lang), mode=_mode(), category="challenges")
+    from services import challenges as ch
+    st.markdown("## 🎮 " + t("nav.challenges", lang))
+    st.caption(t("chal.lead", lang))
+    score = st.session_state.setdefault("chal_score", {"solved": 0, "tries": 0,
+                                                       "streak": 0})
+    m1, m2, m3, _ = st.columns(4)
+    m1.metric(t("chal.solved_n", lang), score["solved"])
+    m2.metric(t("chal.tries_n", lang), score["tries"])
+    m3.metric(t("chal.streak_n", lang), score["streak"])
+    lvl_map = {t("chal.lvl.all", lang): 0, t("chal.lvl.1", lang): 1,
+               t("chal.lvl.2", lang): 2, t("chal.lvl.3", lang): 3}
+    lvl = st.selectbox(t("chal.level", lang), list(lvl_map), key="chal_level")
+    ids = ch.available_algos()
+    if lvl_map[lvl]:
+        ids = [a for a in ids if ch.SPECS[a]["level"] == lvl_map[lvl]]
+    cat_icon = {"asymmetric": "🔑", "modern": "🛡️", "classical": "🏛️",
+                "encoding": "🧬", "legacy": "🗝️"}
+    def _lbl(a):
+        m = REGISTRY[a]
+        return ({"1": "🟢", "2": "🟡", "3": "🔴"}[str(ch.SPECS[a]["level"])]
+                + " " + cat_icon.get(m["category"], "•") + " "
+                + m["icon"] + " " + _name(m, lang))
+    aid = st.selectbox(t("chal.pick", lang), ids, format_func=_lbl,
+                       key="chal_pick")
+    c1, c2, c3 = st.columns([1, 1, 2])
+    if c1.button("🎲 " + t("chal.new", lang), key="chal_new", type="primary"):
+        st.session_state["challenge"] = ch.make_challenge(aid)
+        st.session_state["chal_answer"] = ""
+        st.session_state["chal_state"] = None
+    cur = st.session_state.get("challenge")
+    if not cur or cur["algo"] != aid and st.session_state.get("chal_follow_pick", False):
+        cur = None
+    if cur is None:
+        st.info(t("chal.press_new", lang))
+        _youtube_row(aid, lang)
+        return
+    st.markdown(
+        "<div class='cm-card'><div class='cm-head'><div class='cm-ico'>"
+        + cur["icon"] + "</div><span class='cm-badge'>"
+        + t("chal.lvl." + str(cur["level"]), lang) + " · "
+        + t("nav.group." + cur["category"], lang)
+        + "</span></div><div class='cm-name'>"
+        + (cur["name_ar"] if lang == "ar" else cur["name_en"])
+        + "</div><div class='cm-en'>" + cur["name_en"] + "</div></div>",
+        unsafe_allow_html=True)
+    st.markdown("**🔒 " + t("chal.ciphertext", lang) + "**")
+    st.code(cur["cipher"], language="text")
+    with st.expander("💡 " + t("chal.hint", lang)):
+        st.write(ch.hint_text(cur, lang))
+    ans = st.text_input(t("chal.answer", lang), key="chal_answer")
+    b1, b2, _ = st.columns([1, 1, 3])
+    if b1.button("✅ " + t("chal.check", lang), key="chal_check", type="primary"):
+        score["tries"] += 1
+        ok = ch.check_answer(cur["algo"], cur, ans)
+        st.session_state["chal_state"] = ok
+        if ok:
+            score["solved"] += 1
+            score["streak"] += 1
+        else:
+            score["streak"] = 0
+    if st.session_state.get("chal_state") is True:
+        st.success(t("chal.correct", lang))
+    elif st.session_state.get("chal_state") is False:
+        st.error(t("chal.wrong", lang))
+    _youtube_row(cur["algo"], lang)
+    if b2.button("🔓 " + t("chal.reveal", lang), key="chal_reveal"):
+        st.warning(t("chal.revealed", lang, word=cur["plaintext"]))
+
+
+def _youtube_row(algo_id, lang):
+    from services import challenges as ch
+    links = ch.youtube_links(algo_id)
+    if links:
+        st.markdown("📺 **" + t("chal.youtube", lang) + "**  "
+                    + "  ·  ".join(f"[{lbl}]({url})" for lbl, url in links))
 
 
 # ---------------------------------------------------------------- التواقيع
@@ -731,6 +871,10 @@ def main():
         render_sign(lang)
     elif page == KDF:
         render_kdf(lang)
+    elif page == TOOLHUB:
+        render_toolhub(lang)
+    elif page == CHAL:
+        render_challenges(lang)
     else:
         render_tool(page, lang)
 

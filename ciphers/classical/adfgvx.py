@@ -32,6 +32,10 @@ def _check(text):
 def adfgvx_encrypt(text, keyword):
     require_text(text)
     _check(text)
+    bad = sorted({ch for ch in text if not ch.isalnum()})
+    if bad:                       # لا مسافات ولا ترقيم — رفض لا تنظيف
+        raise UnsupportedAlphabetError(lang="A-Z / 0-9",
+                                       chars="".join(bad[:8]))
     order = _key_cols(keyword)
     coords = "".join(
         _COORD[_GRID.index(ch.upper()) // 6] + _COORD[_GRID.index(ch.upper()) % 6]
